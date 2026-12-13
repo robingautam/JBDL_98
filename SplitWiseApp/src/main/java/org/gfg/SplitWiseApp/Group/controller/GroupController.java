@@ -99,4 +99,56 @@ public class GroupController {
         }
     }
 
+    // API to add members to a group
+    @PostMapping("/{groupId}/members")
+    public ResponseEntity addMemberToGroup(@PathVariable("groupId") String groupId, @RequestBody String email){
+       try {
+           int groupIdInt = Integer.parseInt(groupId);
+           int added = groupService.addMemberToGroup(groupIdInt,email);
+           if (added==1){
+               return new ResponseEntity("Member added successfully", HttpStatus.OK);
+           }else {
+               return new ResponseEntity("Failed to add member", HttpStatus.BAD_REQUEST);
+           }
+       }
+       catch (Exception e){
+           e.printStackTrace();
+           return ResponseEntity.internalServerError().build();
+       }
+    }
+
+    // List all members of a group
+    @GetMapping("/{groupId}/members")
+    public ResponseEntity getAllMemberGroup(@PathVariable("groupId") String groupId){
+        try {
+            int id = Integer.parseInt(groupId);
+            List<String> members = groupService.getAllMembersOfGroup(id);
+            if (members != null && !members.isEmpty()) {
+                return new ResponseEntity(members, HttpStatus.OK);
+            } else {
+                return new ResponseEntity("No members found", HttpStatus.NOT_FOUND);
+                }
+        }
+        catch (Exception e){
+            e.printStackTrace();
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    // API to remove a member from a group
+    @DeleteMapping("/{groupId}/members/{email}")
+    public ResponseEntity removeMemberFromGroup(@PathVariable("groupId") String groupId, @PathVariable("email") String email){
+         try {
+             int groupIdInt = Integer.parseInt(groupId);
+             groupService.deleteMemberFromGroup(groupIdInt,email);
+             return new ResponseEntity("Member removed successfully", HttpStatus.OK);
+         }
+         catch (Exception e){
+             e.printStackTrace();
+             return ResponseEntity.internalServerError().build();
+         }
+    }
+
+
+
 }

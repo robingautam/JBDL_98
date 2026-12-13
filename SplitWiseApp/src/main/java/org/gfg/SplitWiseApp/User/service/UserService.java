@@ -1,10 +1,14 @@
 package org.gfg.SplitWiseApp.User.service;
 
+import org.gfg.SplitWiseApp.Group.model.Group;
+import org.gfg.SplitWiseApp.Group.model.GroupMember;
+import org.gfg.SplitWiseApp.Group.repository.GroupMemberRepository;
 import org.gfg.SplitWiseApp.User.model.User;
 import org.gfg.SplitWiseApp.User.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -12,6 +16,9 @@ public class UserService {
 
     @Autowired
     UserRepository userRepository;
+
+    @Autowired
+    GroupMemberRepository groupMemberRepository;
 
     // create method to add user
     public int addUser(String name, String email, String phone) {
@@ -79,5 +86,30 @@ public class UserService {
             e.printStackTrace();
             return 0;
         }
+    }
+
+    // fetch group by user
+    public List<Group> fetchGroupByUser(String email){
+        List<Group> group = null;
+        try {
+          User user =  userRepository.findByEmail(email);
+          if (user!=null){
+            // user is valid and ready to fetch the group
+             List<GroupMember> groupMembers = groupMemberRepository.findGroupsByUserId(user);
+             if (groupMembers!=null && groupMembers.size()!=0){
+                 group = new ArrayList<>();
+                 for (GroupMember member: groupMembers){
+                     group.add(member.getGroupId());
+                 }
+             }else {
+                 return group;
+             }
+          }
+        }
+        catch (Exception e){
+            e.printStackTrace();
+            return null;
+        }
+        return group;
     }
 }

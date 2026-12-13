@@ -1,6 +1,7 @@
 package org.gfg.SplitWiseApp.User.controller;
 
 
+import org.gfg.SplitWiseApp.Group.model.Group;
 import org.gfg.SplitWiseApp.User.model.User;
 import org.gfg.SplitWiseApp.User.request.UserCreateRequest;
 import org.gfg.SplitWiseApp.User.service.UserService;
@@ -87,5 +88,24 @@ public class UserController {
          catch (Exception e){
              return new ResponseEntity(HttpStatus.INTERNAL_SERVER_ERROR);
          }
+    }
+
+
+    // api to list the groups of a user
+    @GetMapping("/{userId}/groups")
+    public ResponseEntity getGroupByUserId(@PathVariable("userId") String userId){
+        try {
+          List<Group> groups = userService.fetchGroupByUser(userId);
+          if (groups!=null && !groups.isEmpty()){
+              return new ResponseEntity(groups, HttpStatus.OK);
+          }else {
+                return new ResponseEntity("No groups found for the user", HttpStatus.NOT_FOUND);
+          }
+        }
+        catch (Exception e){
+            e.printStackTrace();
+            return ResponseEntity.internalServerError().build();
+        }
+
     }
 }
