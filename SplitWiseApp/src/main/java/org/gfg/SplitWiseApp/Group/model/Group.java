@@ -25,7 +25,7 @@ public class Group {
     @CreationTimestamp
     Date createdAt;
 
-    @OneToOne
+    @ManyToOne
     @JoinColumn(name = "created_by", referencedColumnName = "id")
     User createdBy;
 

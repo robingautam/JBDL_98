@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class GroupCreateResponse {
 
+    int id;
     String name;
     String createdBy;
 }

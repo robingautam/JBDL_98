@@ -1,5 +1,6 @@
 package org.gfg.SplitWiseApp.Expense.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import org.gfg.SplitWiseApp.User.model.User;
@@ -18,6 +19,7 @@ public class ExpenseSplit {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     int id;
 
+    @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "expense_id", referencedColumnName = "id")
     Expense expense;

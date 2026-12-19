@@ -1,0 +1,547 @@
+openapi: 3.0.3
+info:
+  title: SplitWise App API
+  version: 1.0.0
+  description: |
+    REST API for a Splitwise-style expense sharing app: users, groups, expenses, balances and settlements.
+
+    ## General notes for UI developers
+    - **Base URL (local):** `http://localhost:8080` (Spring Boot default port, no context path).
+    - **Auth:** none. There is no login/token; every endpoint is open.
+    - **CORS:** allowed for `localhost` / `127.0.0.1` origins on any port. The bundled UI is also served at `/`.
+    - **Content type:** `application/json` for request bodies, except `POST /groups/{groupId}/members` (see that endpoint).
+    - **IDs:** integers (`id` of user/group/expense). Several endpoints identify a user by **email** instead of id; this is called out per endpoint.
+    - **Dates:** serialized by Jackson as ISO-8601 strings (e.g. `2026-12-19T10:46:39.968+00:00`).
+    - **Money:** plain JSON numbers, max 2 decimals stored.
+    - **Error handling:** errors are NOT in a uniform shape. Depending on the endpoint the body is a plain-text
+      message (e.g. `"No groups found for the user"`), or empty. Always branch on the HTTP status code first.
+      - `404` on a *list* endpoint usually means "empty list", not "invalid parent id". Treat it as an empty state in the UI.
+      - `500` is returned for any unhandled failure, including invalid/non-numeric path ids, unknown emails, and duplicate emails/mobiles.
+
+    ## Balance semantics
+    `amount > 0` means the user is **owed** money (paid more than their share); `amount < 0` means the user **owes** money.
+    Recording a settlement adds the settled amount to the paying user's balance.
+
+    ## Known backend behaviours (affect UI)
+    1. `GET /user/{email}/groups` — path param is the user's email.
+    2. `POST /settlements/create` returns `200` with an empty body when the group or user does not exist.
+    3. `DELETE /groups/{groupId}/members/{email}` returns `200` even if the user was not a member.
+    4. Settlement lists are returned as human-readable strings, not objects.
+    5. `EXACT` shares are not validated against `amount` by the server; validate in the UI.
+    6. `EQUAL` splits are rounded to 2 decimals per member, so shares may differ from the total by a cent.
+    7. Group members and balances are identified by user name only.
+
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+tags:
+  - name: Users
+  - name: Groups
+  - name: Expenses
+  - name: Balances
+  - name: Settlements
+
+paths:
+  # ------------------------------------------------------------------ Users
+  /user/create:
+    post:
+      tags: [Users]
+      summary: Create a user
+      description: '`email` and `mobile` must each be unique; a duplicate results in `500`.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRequest'
+            example:
+              name: Robin
+              email: robin@example.com
+              mobile: '9876543210'
+      responses:
+        '201':
+          description: User created. Body is the plain string `ACCEPTED`.
+          content:
+            text/plain:
+              schema: { type: string, example: ACCEPTED }
+        '400':
+          description: Missing request body.
+        '500':
+          description: Could not create user (e.g. duplicate email/mobile). Body is `INTERNAL_SERVER_ERROR`.
+  /user/get:
+    get:
+      tags: [Users]
+      summary: List all users
+      responses:
+        '200':
+          description: List of users.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/User' }
+        '404':
+          description: No users exist yet (plain text `No users found`). Treat as empty list.
+        '500':
+          description: Server error.
+  /user/get/{userId}:
+    get:
+      tags: [Users]
+      summary: Get a user by id
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer }, example: 1 }
+      responses:
+        '200':
+          description: The user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '404':
+          description: Plain text `User not found`.
+        '500':
+          description: Server error (e.g. non-numeric id).
+  /user/update/{userId}:
+    put:
+      tags: [Users]
+      summary: Update a user
+      description: All three fields are overwritten; send the full object (omitted fields become null).
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer }, example: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserRequest' }
+      responses:
+        '200':
+          description: Plain text `User updated successfully`.
+        '404':
+          description: Plain text `User not found`.
+        '500':
+          description: Server error (e.g. duplicate email/mobile).
+  /user/{email}/groups:
+    get:
+      tags: [Users]
+      summary: List groups a user belongs to
+      description: Identified by the user's **email**, not id.
+      parameters:
+        - { name: email, in: path, required: true, schema: { type: string, format: email }, example: robin@example.com }
+      responses:
+        '200':
+          description: Groups the user is a member of.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Group' }
+        '404':
+          description: Plain text `No groups found for the user` (also when email is unknown). Treat as empty list.
+        '500':
+          description: Server error.
+
+  # ----------------------------------------------------------------- Groups
+  /groups/create:
+    post:
+      tags: [Groups]
+      summary: Create a group
+      description: |
+        `createdBy` is the creator's **email**. Note: the creator is NOT automatically added as a member;
+        call `POST /groups/{groupId}/members` afterwards, using the returned `id`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GroupCreateRequest' }
+            example:
+              name: Goa Trip
+              description: Expenses for Goa trip
+              createdBy: robin@example.com
+      responses:
+        '200':
+          description: Group created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GroupCreateResponse' }
+        '400':
+          description: Missing request body.
+        '500':
+          description: Unknown `createdBy` email.
+  /groups/get:
+    get:
+      tags: [Groups]
+      summary: List all groups
+      responses:
+        '200':
+          description: All groups.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Group' }
+        '404':
+          description: No groups (empty body). Treat as empty list.
+        '500':
+          description: Server error.
+  /groups/get/{groupId}:
+    get:
+      tags: [Groups]
+      summary: Get a group by id
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { type: integer }, example: 1 }
+      responses:
+        '200':
+          description: The group.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '404':
+          description: Group not found (empty body).
+        '500':
+          description: Server error.
+  /groups/update/{groupId}:
+    put:
+      tags: [Groups]
+      summary: Update a group's name and description
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { type: integer }, example: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GroupUpdateRequest' }
+      responses:
+        '200':
+          description: The updated group.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400':
+          description: Missing request body.
+        '404':
+          description: Plain text `Group not found`.
+        '500':
+          description: Server error.
+  /groups/{groupId}/members:
+    post:
+      tags: [Groups]
+      summary: Add a member to a group
+      description: |
+        **The request body is the raw email string, not JSON.** Send `Content-Type: text/plain` and the body
+        `robin@example.com` (do not wrap in quotes or an object).
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { type: integer }, example: 1 }
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema: { type: string, format: email }
+            example: robin@example.com
+      responses:
+        '200':
+          description: Plain text `Member added successfully`.
+        '400':
+          description: Plain text `Failed to add member` (unknown email or group).
+        '500':
+          description: Server error.
+    get:
+      tags: [Groups]
+      summary: List members of a group
+      description: Returns member **names only** (strings), not ids/emails.
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { type: integer }, example: 1 }
+      responses:
+        '200':
+          description: Member names.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+              example: [Robin, Amit]
+        '404':
+          description: Plain text `No members found`. Treat as empty list.
+        '500':
+          description: Server error.
+  /groups/{groupId}/members/{email}:
+    delete:
+      tags: [Groups]
+      summary: Remove a member from a group
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { type: integer }, example: 1 }
+        - { name: email, in: path, required: true, schema: { type: string, format: email }, example: robin@example.com }
+      responses:
+        '200':
+          description: Plain text `Member removed successfully` (returned even if the user was not a member).
+        '500':
+          description: Server error.
+
+  # --------------------------------------------------------------- Expenses
+  /expenses/add:
+    post:
+      tags: [Expenses]
+      summary: Add an expense to a group
+      description: |
+        - `paidBy` and each `exactShares[].userId` are user **emails**.
+        - `EQUAL`: amount is split equally across all current group members (`exactShares` ignored).
+        - `EXACT`: provide `exactShares`; the server does not validate that they sum to `amount`
+          (validate in the UI).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpenseCreateRequest' }
+            examples:
+              equal:
+                summary: Equal split
+                value:
+                  groupId: 1
+                  paidBy: robin@example.com
+                  description: Dinner
+                  amount: 1200.0
+                  splitType: EQUAL
+              exact:
+                summary: Exact split
+                value:
+                  groupId: 1
+                  paidBy: robin@example.com
+                  description: Taxi
+                  amount: 500.0
+                  splitType: EXACT
+                  exactShares:
+                    - { userId: robin@example.com, amount: 200.0 }
+                    - { userId: amit@example.com, amount: 300.0 }
+      responses:
+        '200':
+          description: Plain text `Expense created successfully`.
+        '400':
+          description: Missing request body.
+        '500':
+          description: Plain text `Error creating expense` (unknown group/user, invalid split) or empty body on an exception.
+  /expenses/get/{groupId}:
+    get:
+      tags: [Expenses]
+      summary: List expenses of a group
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { type: integer }, example: 1 }
+      responses:
+        '200':
+          description: Expenses of the group.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Expense' }
+        '404':
+          description: Plain text `No expenses found for the group` (also for an unknown group). Treat as empty list.
+        '500':
+          description: Server error.
+
+  # --------------------------------------------------------------- Balances
+  /balances/groups/{groupId}/balances:
+    get:
+      tags: [Balances]
+      summary: Get balances of all users in a group
+      description: Only users that have a share in at least one expense are included.
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { type: integer }, example: 1 }
+      responses:
+        '200':
+          description: Balance per user (keyed by name).
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/UserBalance' }
+              example:
+                - { name: Robin, amount: 900.0 }
+                - { name: Amit, amount: -300.0 }
+        '404':
+          description: Plain text `No balances found for the group`. Treat as empty state.
+        '500':
+          description: Server error.
+  /balances/groups/{groupId}/users/{userId}/balance:
+    get:
+      tags: [Balances]
+      summary: Get one user's balance in a group
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { type: integer }, example: 1 }
+        - { name: userId, in: path, required: true, schema: { type: integer }, example: 1 }
+      responses:
+        '200':
+          description: The user's balance.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserBalance' }
+        '404':
+          description: Plain text `No balance found for the user in the group`.
+        '500':
+          description: Server error (also returned for an unknown user id).
+
+  # ------------------------------------------------------------ Settlements
+  /settlements/create:
+    post:
+      tags: [Settlements]
+      summary: Record a settlement (payment) in a group
+      description: '`paidBy` is the user **id** (integer), unlike expenses which use email.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SettlementRequest' }
+            example: { groupId: 1, paidBy: 2, amount: 300.0 }
+      responses:
+        '200':
+          description: The saved settlement. Empty body if group or user was not found.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settlement' }
+        '400':
+          description: Missing request body.
+        '500':
+          description: Server error.
+  /settlements/groups/{groupId}/settlements:
+    get:
+      tags: [Settlements]
+      summary: List settlements of a group
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { type: integer }, example: 1 }
+      responses:
+        '200':
+          description: Human-readable messages.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+              example: ['Amit has settled 300.0 in group Goa Trip']
+        '404':
+          description: Plain text `No settlements found for the group`. Treat as empty list.
+        '500':
+          description: Server error.
+  /settlements/users/{userId}/settlements:
+    get:
+      tags: [Settlements]
+      summary: List settlements made by a user
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer }, example: 2 }
+      responses:
+        '200':
+          description: Human-readable messages.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+        '404':
+          description: Plain text `No settlements found for the user`. Treat as empty list.
+        '500':
+          description: Server error.
+
+components:
+  schemas:
+    User:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: Robin }
+        email: { type: string, format: email, example: robin@example.com }
+        mobile: { type: string, example: '9876543210' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    UserRequest:
+      type: object
+      required: [name, email, mobile]
+      properties:
+        name: { type: string }
+        email: { type: string, format: email }
+        mobile: { type: string }
+    Group:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: Goa Trip }
+        description: { type: string }
+        createdAt: { type: string, format: date-time }
+        createdBy: { $ref: '#/components/schemas/User' }
+    GroupCreateRequest:
+      type: object
+      required: [name, createdBy]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        createdBy: { type: string, format: email, description: Email of the creator. }
+    GroupCreateResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        createdBy: { type: string, description: Name (not email) of the creator. }
+    GroupUpdateRequest:
+      type: object
+      properties:
+        name: { type: string }
+        description: { type: string }
+    SplitType:
+      type: string
+      enum: [EQUAL, EXACT]
+    ExactShare:
+      type: object
+      required: [userId, amount]
+      properties:
+        userId: { type: string, format: email, description: Email of the user (despite the field name). }
+        amount: { type: number, format: double }
+    ExpenseCreateRequest:
+      type: object
+      required: [groupId, paidBy, description, amount, splitType]
+      properties:
+        groupId: { type: integer }
+        paidBy: { type: string, format: email, description: Email of the payer. }
+        description: { type: string }
+        amount: { type: number, format: double }
+        splitType: { $ref: '#/components/schemas/SplitType' }
+        exactShares:
+          type: array
+          description: Required when `splitType` is `EXACT`.
+          items: { $ref: '#/components/schemas/ExactShare' }
+    ExpenseSplit:
+      type: object
+      properties:
+        id: { type: integer }
+        user: { $ref: '#/components/schemas/User' }
+        shareAmount: { type: number }
+    Expense:
+      type: object
+      properties:
+        id: { type: integer }
+        description: { type: string }
+        amount: { type: number }
+        group: { $ref: '#/components/schemas/Group' }
+        paidBy: { $ref: '#/components/schemas/User' }
+        splitType: { $ref: '#/components/schemas/SplitType' }
+        createdAt: { type: string, format: date-time }
+        expenseSplits:
+          type: array
+          items: { $ref: '#/components/schemas/ExpenseSplit' }
+    UserBalance:
+      type: object
+      properties:
+        name: { type: string }
+        amount:
+          type: number
+          format: double
+          description: Positive = is owed money, negative = owes money.
+    SettlementRequest:
+      type: object
+      required: [groupId, paidBy, amount]
+      properties:
+        groupId: { type: integer }
+        paidBy: { type: integer, description: User id of the payer. }
+        amount: { type: number, format: double }
+    Settlement:
+      type: object
+      properties:
+        id: { type: integer }
+        groupId: { $ref: '#/components/schemas/Group' }
+        userId: { $ref: '#/components/schemas/User' }
+        amount: { type: number, format: double }

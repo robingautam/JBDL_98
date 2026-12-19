@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SplitWise</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="#/groups" class="brand">💸 SplitWise</a>
+    <nav>
+      <a href="#/groups" data-nav="groups">Groups</a>
+      <a href="#/users" data-nav="users">Users</a>
+    </nav>
+  </header>
+
+  <main id="view" class="container"></main>
+
+  <dialog id="modal">
+    <form id="modal-form">
+      <h3 id="modal-title"></h3>
+      <div id="modal-body"></div>
+      <p id="modal-error" class="form-error" role="alert"></p>
+      <div class="modal-actions">
+        <button type="button" id="modal-cancel" class="btn btn-ghost">Cancel</button>
+        <button type="submit" id="modal-submit" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts" aria-live="polite"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

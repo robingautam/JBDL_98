@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -53,7 +54,7 @@ public class ExpenseService {
                    // find the members of the group and split the amount equally
                    List<GroupMember> groupMembers = groupMemberRepository.findUsersByGroupId(group);
                    int numberOfMembers = groupMembers.size();
-                   BigDecimal splitAmount = expense.getAmount().divide(BigDecimal.valueOf(numberOfMembers));
+                   BigDecimal splitAmount = expense.getAmount().divide(BigDecimal.valueOf(numberOfMembers), 2, RoundingMode.HALF_UP);
 
                    List<ExpenseSplit> expenseSplits = new ArrayList<>();
                    for (GroupMember member: groupMembers){

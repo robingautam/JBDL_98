@@ -9,6 +9,7 @@ import org.gfg.SplitWiseApp.User.model.User;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
@@ -43,7 +44,7 @@ public class Expense {
 
 
     @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL)
-    List<ExpenseSplit> expenseSplits;
+    List<ExpenseSplit> expenseSplits = new ArrayList<>();
 
 
 }

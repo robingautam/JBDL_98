@@ -41,6 +41,7 @@ public class GroupService {
              Group dbGroup = groupRepository.save(group);
              if (dbGroup!=null){
                  response = new GroupCreateResponse();
+                 response.setId(dbGroup.getId());
                  response.setName(dbGroup.getName());
                  response.setCreatedBy(dbGroup.getCreatedBy().getName());
                  return response;
