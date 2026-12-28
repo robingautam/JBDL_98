@@ -1,0 +1,54 @@
+-------------------------------------------------------------------------------
+Test set: org.gfg.OAuth.LoginTests
+-------------------------------------------------------------------------------
+Tests run: 3, Failures: 3, Errors: 0, Skipped: 0, Time elapsed: 1.016 s <<< FAILURE! -- in org.gfg.OAuth.LoginTests
+org.gfg.OAuth.LoginTests.loginPageIncludesFormCsrfAndGithubLink -- Time elapsed: 0.300 s <<< FAILURE!
+java.lang.AssertionError: 
+Response content
+Expected: a string containing "name=\"username\""
+     but: was "<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <meta name="description" content="">
+    <meta name="author" content="">
+    <title>Please sign in</title>
+    <link href="/default-ui.css" rel="stylesheet" />
+  </head>
+  <body>
+    <div class="content">
+
+
+<h2>Login with OAuth 2.0</h2>
+
+<table class="table table-striped">
+  <tr><td><a href="/oauth2/authorization/github">GitHub</a></td></tr>
+</table>
+
+    </div>
+  </body>
+</html>"
+	at org.hamcrest.MatcherAssert.assertThat(MatcherAssert.java:20)
+	at org.springframework.test.web.servlet.result.ContentResultMatchers.lambda$string$0(ContentResultMatchers.java:130)
+	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:205)
+	at org.gfg.OAuth.LoginTests.loginPageIncludesFormCsrfAndGithubLink(LoginTests.java:34)
+
+org.gfg.OAuth.LoginTests.passwordLoginAndFailureUseTheCustomPage -- Time elapsed: 0.006 s <<< FAILURE!
+java.lang.AssertionError: Redirected URL expected:</home> but was:</oauth2/authorization/github>
+	at org.springframework.test.util.AssertionErrors.fail(AssertionErrors.java:51)
+	at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:118)
+	at org.springframework.test.web.servlet.result.MockMvcResultMatchers.lambda$redirectedUrl$0(MockMvcResultMatchers.java:121)
+	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:205)
+	at org.gfg.OAuth.LoginTests.passwordLoginAndFailureUseTheCustomPage(LoginTests.java:45)
+
+org.gfg.OAuth.LoginTests.githubLinkStartsOAuthAndHomeRequiresAuthentication -- Time elapsed: 0.006 s <<< FAILURE!
+java.lang.AssertionError: 
+Response header 'Location'
+Expected: a string containing "/login"
+     but: was "/oauth2/authorization/github"
+	at org.hamcrest.MatcherAssert.assertThat(MatcherAssert.java:20)
+	at org.springframework.test.web.servlet.result.HeaderResultMatchers.lambda$string$0(HeaderResultMatchers.java:49)
+	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:205)
+	at org.gfg.OAuth.LoginTests.githubLinkStartsOAuthAndHomeRequiresAuthentication(LoginTests.java:60)
+
